@@ -4,6 +4,7 @@ import type { DailyPriceFile } from "./prices";
 import {
   calculateDailyChange,
   classifyPriceData,
+  combineObservations,
   dataUrl,
   manifestUrl,
   resolveDataBase,
@@ -138,6 +139,34 @@ describe("Shanghai date and state classification", () => {
         "2026-07-29",
       ),
       "stale",
+    );
+  });
+});
+
+describe("combineObservations", () => {
+  it("merges observations across days oldest first", () => {
+    const observations = combineObservations([
+      fileWith([{ hour: 14, slot: 3, value: 876.5 }], "2026-07-29"),
+      fileWith([{ hour: 10, slot: 0, value: 878.9 }], "2026-07-30"),
+    ]);
+
+    assert.equal(observations.length, 2);
+    assert.ok(observations[0]!.time < observations[1]!.time);
+    assert.equal(observations[0]!.value, 876.5);
+    assert.equal(observations[1]!.value, 878.9);
+  });
+
+  it("keeps only finite values from each day", () => {
+    const observations = combineObservations([
+      fileWith([
+        { hour: 14, slot: 3, value: 876.5 },
+        { hour: 14, slot: 4, value: null },
+      ]),
+    ]);
+
+    assert.deepEqual(
+      observations.map((o) => o.value),
+      [876.5],
     );
   });
 });

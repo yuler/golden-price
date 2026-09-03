@@ -69,6 +69,15 @@ export function validPriceObservations(
   });
 }
 
+/** Merge observations across multiple daily files, oldest first. */
+export function combineObservations(
+  files: DailyPriceFile[],
+): PriceObservation[] {
+  return files
+    .flatMap(validPriceObservations)
+    .sort((a, b) => a.time - b.time);
+}
+
 export function calculateDailyChange(
   observations: PriceObservation[],
 ): DailyChange | null {

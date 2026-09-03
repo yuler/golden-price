@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   calculateDailyChange,
   classifyPriceData,
+  combineObservations,
   dataUrl,
   manifestUrl,
   shanghaiDate,
@@ -37,11 +38,12 @@ type LoadState =
   | { kind: "loading" }
   | { kind: "empty" }
   | { kind: "error"; message: string }
-  | { kind: "loaded"; channelId: string; file: DailyPriceFile };
+  | { kind: "loaded"; channelId: string; files: DailyPriceFile[] };
 
 type ShareStatus = "idle" | "busy" | "error";
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000;
+const MAX_LOADED_DAYS = 14;
 
 function sourceName(channelId: string): string {
   return channelId === "jingjinjin.cn" ? "京金金" : channelId;
@@ -91,26 +93,30 @@ export function PriceDashboard({ dataBase }: PriceDashboardProps) {
         return;
       }
 
-      const dailyResponse = await fetch(
-        dataUrl(dataBase, channel.id, channel.latestDate),
-        { cache: "no-store" },
-      );
-      if (!dailyResponse.ok) {
-        throw new Error(`今日报价加载失败（${dailyResponse.status}）`);
+      const recentDates = channel.dates.slice(-MAX_LOADED_DAYS);
+      const files: DailyPriceFile[] = [];
+      for (const date of recentDates) {
+        const dailyResponse = await fetch(dataUrl(dataBase, channel.id, date), {
+          cache: "no-store",
+        });
+        if (!dailyResponse.ok) continue;
+        try {
+          const file = (await dailyResponse.json()) as DailyPriceFile;
+          validPriceObservations(file);
+          files.push(file);
+        } catch (error) {
+          console.error("Invalid daily price file", error);
+        }
       }
 
-      const file = (await dailyResponse.json()) as DailyPriceFile;
-      try {
-        validPriceObservations(file);
-      } catch (error) {
-        console.error("Invalid daily price file", error);
+      if (files.length === 0) {
         throw new Error("报价数据格式无效");
       }
       if (requestId === latestRequestId.current) {
         setLoadState({
           kind: "loaded",
           channelId: channel.id,
-          file,
+          files,
         });
       }
     } catch (error) {
@@ -182,7 +188,7 @@ export function PriceDashboard({ dataBase }: PriceDashboardProps) {
   return (
     <LoadedDashboard
       channelId={loadState.channelId}
-      file={loadState.file}
+      files={loadState.files}
       theme={theme}
       onToggleTheme={toggleTheme}
     />
@@ -191,26 +197,36 @@ export function PriceDashboard({ dataBase }: PriceDashboardProps) {
 
 function LoadedDashboard({
   channelId,
-  file,
+  files,
   theme,
   onToggleTheme,
 }: {
   channelId: string;
-  file: DailyPriceFile;
+  files: DailyPriceFile[];
   theme: Theme;
   onToggleTheme: () => void;
 }) {
-  const observations = useMemo(() => validPriceObservations(file), [file]);
+  const file = files.at(-1);
+  if (!file) return null;
+  const observations = useMemo(() => combineObservations(files), [files]);
+  const todayObservations = useMemo(
+    () => validPriceObservations(file),
+    [file],
+  );
   const state = classifyPriceData(file, shanghaiDate());
-  const latest = observations.at(-1);
+  const latest = todayObservations.at(-1) ?? observations.at(-1);
   const change = useMemo(
-    () => (state === "ready" ? calculateDailyChange(observations) : null),
-    [observations, state],
+    () => (state === "ready" ? calculateDailyChange(todayObservations) : null),
+    [state, todayObservations],
   );
   const tone = change ? changeTone(change.absolute) : "flat";
   const source = `数据源：${sourceName(channelId)}`;
+  const latestDate = latest
+    ? shanghaiDate(new Date(latest.time * 1000))
+    : null;
+  const showDate = latestDate !== null && latestDate !== shanghaiDate();
   const updated = latest
-    ? `${state === "stale" ? `${file.date} ` : ""}${latest.label} 更新`
+    ? `${showDate ? `${latestDate} ` : ""}${latest.label} 更新`
     : "暂无更新时间";
   const changeSummary = change
     ? `，今日变化 ${formatSigned(change.absolute)} 元${
@@ -407,26 +423,15 @@ function LoadedDashboard({
         </section>
       ) : null}
 
-      {state === "ready" && latest ? (
-        <PriceChart
-          observations={observations}
-          latestValue={latest.value}
-          summary={summary}
-          theme={theme}
-        />
+      {observations.length > 0 ? (
+        <PriceChart observations={observations} theme={theme} />
       ) : (
         <div className="chart-state">
-          {state === "sparse" ? <span className="single-point" /> : null}
           <p>
-            {state === "empty"
-              ? "今日暂无报价"
-              : state === "stale"
-                ? `最后报价来自 ${file.date}，等待今日数据`
-                : "正在积累今日走势"}
+            {state === "stale"
+              ? `最后报价来自 ${file.date}，等待今日数据`
+              : "今日暂无报价"}
           </p>
-          {state === "sparse" && latest ? (
-            <small>首个报价记录于 {latest.label}</small>
-          ) : null}
         </div>
       )}
 

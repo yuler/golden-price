@@ -394,11 +394,87 @@
 }
 
 .price-chart {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   min-height: 17rem;
   margin-top: clamp(1.5rem, 5vh, 3rem);
   overflow: hidden;
   filter: drop-shadow(0 0 0.6rem var(--chart-glow));
+}
+
+.chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.chart-toolbar__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.chart-toolbar__range {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-toolbar__hint {
+  margin: 0.55rem 0 0;
+  color: var(--muted);
+  font-size: 0.68rem;
+  text-align: center;
+  opacity: 0.72;
+}
+
+.pill-button {
+  min-height: 2rem;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--gold);
+  padding: 0.25rem 0.85rem;
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.pill-button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.chart-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 12rem;
+}
+
+.chart-pan {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.chart-pan:active {
+  cursor: grabbing;
+}
+
+.chart-pan:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
 }
 
 .chart-state {
